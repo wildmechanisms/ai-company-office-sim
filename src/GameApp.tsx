@@ -64,7 +64,7 @@ export function GameApp() {
         <canvas ref={canvas} width={W * TS} height={H * TS} onClick={click} className="sim-canvas" />
         {hireOpen && <HirePanel sim={sim} close={() => setHireOpen(false)} />}
         {agent && <Inspect sim={sim} a={agent} close={() => setSel(null)} />}
-        {doc && <div className="sim-modal sim-doc"><button className="sim-x" onClick={() => setViewDoc(null)}>✕</button><h3>{doc.title}</h3><div className="sim-meta">{doc.author} · {doc.role} · v{doc.version} · {doc.time}</div><pre>{doc.content}</pre></div>}
+        {doc && <div className="sim-modal sim-doc"><button className="sim-x" onClick={() => setViewDoc(null)}>✕</button><h3>{doc.title}</h3><div className="sim-meta">{doc.author} · {doc.role} · v{doc.version} · {doc.time}</div>{doc.simulated && <div className="sim-fallback-note"><b>SIMULATED FALLBACK</b>: the live API call failed, so this content came from the built-in simulator, not the live model. It does not count as a live result.</div>}<pre>{doc.content}</pre></div>}
       </div>
       <div className="sim-side">
         <div className="sim-console">
@@ -78,8 +78,8 @@ export function GameApp() {
         <div className="sim-tabs">{(['log', 'tasks', 'files'] as const).map(t => <button key={t} className={'sim-tab' + (panel === t ? ' sim-on' : '')} onClick={() => { setPanel(t); setOpen(true); }}>{t === 'log' ? '📜 Log' : t === 'tasks' ? '✅ Tasks' : `📁 Files (${sim.deliverables.length})`}</button>)}<button className="sim-tab" onClick={() => setOpen(o => !o)}>{open ? '▾' : '▸'}</button></div>
         {open && <div className="sim-panel" ref={logRef}>
           {panel === 'log' && sim.log.map(l => <div key={l.id} className={'sim-log sim-k-' + l.kind}><span className="sim-t">{l.time}</span> <b>{l.who}</b> {l.text}</div>)}
-          {panel === 'tasks' && (sim.tasks.length ? sim.tasks.map(t => <div key={t.id} className="sim-task"><b>{t.title}</b><div className="sim-meta">{sim.get(t.assigneeId)?.name} · {t.complexity} · <span className={'sim-st sim-s-' + t.status}>{t.status}</span>{t.revisions ? ` · rev ${t.revisions}` : ''}</div></div>) : <p className="sim-note">No tasks yet.</p>)}
-          {panel === 'files' && (sim.deliverables.length ? [...sim.deliverables].reverse().map(d => <button key={d.id} className="sim-file" onClick={() => setViewDoc(d.id)}>{d.kind === 'final' ? '⭐' : '📄'} <b>{d.title}</b><div className="sim-meta">{d.author} · {d.time}</div></button>) : <p className="sim-note">Approved deliverables show up here.</p>)}
+          {panel === 'tasks' && (sim.tasks.length ? sim.tasks.map(t => <div key={t.id} className="sim-task"><b>{t.title}</b><div className="sim-meta">{sim.get(t.assigneeId)?.name} · {t.complexity} · <span className={'sim-st sim-s-' + t.status}>{t.status}</span>{t.revisions ? ` · rev ${t.revisions}` : ''}{t.simulated && <> · <span className="sim-fallback">SIMULATED FALLBACK</span></>}</div></div>) : <p className="sim-note">No tasks yet.</p>)}
+          {panel === 'files' && (sim.deliverables.length ? [...sim.deliverables].reverse().map(d => <button key={d.id} className="sim-file" onClick={() => setViewDoc(d.id)}>{d.kind === 'final' ? '⭐' : '📄'} <b>{d.title}</b>{d.simulated && <> <span className="sim-fallback">SIMULATED FALLBACK</span></>}<div className="sim-meta">{d.author} · {d.time}</div></button>) : <p className="sim-note">Approved deliverables show up here.</p>)}
         </div>}
       </div>
     </div>
