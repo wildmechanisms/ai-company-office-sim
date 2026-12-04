@@ -118,17 +118,17 @@ export class Sim {
   async sitAt(a: Agent, p: P, state: AgentState, icon: string) { await this.walkTo(a, p, state, icon); a.state = state; a.icon = icon; a.sitting = true; this.emit(); }
 
   // ---- LLM ----
-  async ask(a: Agent, system: string, user: string, mock: () => string): Promise<string> {
+  async ask(a: Agent, system: string, user: string, mock: () => string): Promise<{ text: string; simulated: boolean }> {
     if (this.cfg.mode === 'live' && !this.cfg.apiKey && !this.warnedKey) { this.warnedKey = true; this.say('error', 'System', 'Live API Mode is on but no API key is set (open the API panel). Using simulated answers.'); }
     if (this.cfg.mode === 'demo' || !this.cfg.apiKey) {
       await this.sleep(2500 + Math.random() * 3500 / SPEED_MULT[a.level]);
-      return mock();
+      return { text: mock(), simulated: this.cfg.mode === 'live' };
     }
     try {
-      return await callLive(this.cfg, [{ role: 'system', content: system }, { role: 'user', content: user }]);
+      return { text: await callLive(this.cfg, [{ role: 'system', content: system }, { role: 'user', content: user }]), simulated: false };
     } catch (e: any) {
-      this.say('error', a.name, `API error: ${e?.message || e}${/fetch/i.test(String(e?.message)) ? ' (network or CORS blocked, or the key format is invalid)' : ''}. Using a simulated answer for this step so the project can continue.`);
-      return mock();
+      this.say('error', a.name, `API error: ${e?.message || e}${/fetch/i.test(String(e?.message)) ? ' (network or CORS blocked, or the key format is invalid)' : ''}. Using a simulated answer for this step so the project can continue. It is marked SIMULATED FALLBACK and does not count as a live result.`);
+      return { text: mock(), simulated: true };
     }
   }
   private memText(a: Agent) { return a.memory.length ? `\n\nYour memory notes:\n- ${a.memory.slice(-6).join('\n- ')}` : ''; }
@@ -162,9 +162,10 @@ export class Sim {
     this.say('ceo', ceo.name, `Received goal. Planning the work: "${goal}"`);
     const roster = this.employees().map(e => ({ name: e.name, role: e.role, level: LEVELS[e.level] }));
     const roles = [...new Set(this.employees().map(e => e.role))];
-    const raw = await this.ask(ceo, ceo.systemPrompt,
+    const rawRes = await this.ask(ceo, ceo.systemPrompt,
       `Stakeholder goal: "${goal}"\nTeam: ${JSON.stringify(roster)}\n\nBreak the goal into 3 to 7 concrete tasks. Reply with JSON only: {"tasks":[{"title":"","description":"","role":"<a role>","complexity":"basic|standard|advanced","say":"one sentence you will say when assigning it"}]}. Use existing roles when possible; ask for a new role only if truly needed.`,
       () => JSON.stringify({ tasks: mockPlan(goal, roles) }));
+    const raw = rawRes.text;
     let plan = (parseJSON<{ tasks: PlanTask[] }>(raw)?.tasks || []).filter(t => t && t.title && t.role).slice(0, 8);
     if (!plan.length) { this.say('error', ceo.name, 'Plan was not valid JSON. Falling back to a standard plan.'); plan = mockPlan(goal, roles); }
     const tasks: Task[] = plan.map(p => ({ id: nid('t'), title: p.title, description: p.description || p.title, role: String(p.role), complexity: (['basic', 'standard', 'advanced'].includes(p.complexity) ? p.complexity : 'standard') as Complexity, say: p.say || `Please take: ${p.title}`, assigneeId: null, status: 'queued', revisions: 0 }));
@@ -226,8 +227,9 @@ export class Sim {
     this.status = 'CEO is compiling the final report'; await this.walkTo(ceo, CEO_SEAT, 'WORKING', '📄'); ceo.sitting = true;
     const done = this.deliverables.filter(d => d.kind === 'task' && tasks.some(t => t.title === d.title));
     this.bubble(ceo, 'Compiling the final report…', 6000);
-    const finalText = await this.ask(ceo, ceo.systemPrompt, `Goal: "${goal}"\n\nApproved deliverables:\n${done.map(d => `## ${d.title} (${d.author})\n${d.content.slice(0, 1800)}`).join('\n\n')}\n\nWrite the final report in markdown: executive summary, what was delivered, key results, recommended next steps.`, () => mockFinal(goal, done));
-    this.deliverables.push({ id: nid('d'), title: `FINAL REPORT: ${goal.slice(0, 60)}`, author: ceo.name, role: 'CEO', content: finalText, time: this.clock(), kind: 'final', version: 1 });
+    const finalRes = await this.ask(ceo, ceo.systemPrompt, `Goal: "${goal}"\n\nApproved deliverables:\n${done.map(d => `## ${d.title} (${d.author})\n${d.content.slice(0, 1800)}`).join('\n\n')}\n\nWrite the final report in markdown: executive summary, what was delivered, key results, recommended next steps.`, () => mockFinal(goal, done));
+    const finalText = finalRes.text;
+    this.deliverables.push({ id: nid('d'), title: `FINAL REPORT: ${goal.slice(0, 60)}`, author: ceo.name, role: 'CEO', content: finalText, time: this.clock(), kind: 'final', version: 1, simulated: finalRes.simulated });
     this.say('ceo', ceo.name, 'Project complete. Final report is in the Deliverables folder for your review.');
     this.bubble(ceo, 'Done! Final report ready for review. 📄', 8000); ceo.icon = '📄';
     this.status = 'Project complete, review the deliverables'; this.projectsDone++;
@@ -248,7 +250,8 @@ export class Sim {
         let finished = false;
         const prog = (async () => { while (!finished) { await this.sleep(300); a.progress = Math.min(0.92, a.progress + (0.035 * SPEED_MULT[a.level]) * (this.cfg.mode === 'demo' ? 1 : 0.35)); } })();
         const levelNote = `You are a ${LEVELS[a.level]}-level ${a.role}. ${a.level === 0 ? 'Be solid but keep scope modest.' : a.level === 1 ? 'Deliver thorough, professional work.' : 'Deliver expert, in-depth work with insight.'}`;
-        const out = await this.ask(a, `${a.systemPrompt}\n${levelNote}`, `Company goal: "${goal}"\nYour task: ${t.title}\nDetails: ${t.description}\n${t.feedback ? `CEO feedback to address: ${t.feedback}\n` : ''}${others ? `Context from teammates:\n${others}\n` : ''}${this.memText(a)}\n\nProduce the complete deliverable in markdown now. No preamble.`, () => mockWork(a.role, t.title, goal, a.level, t.feedback));
+        const workRes = await this.ask(a, `${a.systemPrompt}\n${levelNote}`, `Company goal: "${goal}"\nYour task: ${t.title}\nDetails: ${t.description}\n${t.feedback ? `CEO feedback to address: ${t.feedback}\n` : ''}${others ? `Context from teammates:\n${others}\n` : ''}${this.memText(a)}\n\nProduce the complete deliverable in markdown now. No preamble.`, () => mockWork(a.role, t.title, goal, a.level, t.feedback));
+        const out = workRes.text; t.simulated = workRes.simulated;
         finished = true; await prog; a.progress = 1; t.output = out; t.status = 'review'; this.emit(); await this.sleep(400);
         // report
         this.say('task', a.name, `Finished "${t.title}". Taking it to the CEO.`);
@@ -256,8 +259,9 @@ export class Sim {
         const verdict = await this.ceoLockRun(async () => {
           const ceo = this.ceo; ceo.state = 'WORKING'; ceo.icon = '🔍'; this.bubble(ceo, `Reviewing ${a.name}'s work…`, 5000);
           const roll = Math.random(); const forceOK = t.revisions >= 2;
-          const r = await this.ask(ceo, ceo.systemPrompt, `Review this deliverable from ${a.name} (${LEVELS[a.level]} ${a.role}).\nTask: ${t.title}\nDetails: ${t.description}\n\nDeliverable:\n${(out || '').slice(0, 5000)}\n\nReply JSON only: {"decision":"approve"|"revise","feedback":"1-2 sentences"}. Approve if it is good enough to ship.`,
+          const rRes = await this.ask(ceo, ceo.systemPrompt, `Review this deliverable from ${a.name} (${LEVELS[a.level]} ${a.role}).\nTask: ${t.title}\nDetails: ${t.description}\n\nDeliverable:\n${(out || '').slice(0, 5000)}\n\nReply JSON only: {"decision":"approve"|"revise","feedback":"1-2 sentences"}. Approve if it is good enough to ship.`,
             () => JSON.stringify(mockReview({ revisions: t.revisions, complexity: t.complexity }, a.level, roll)));
+          const r = rRes.text;
           const j = parseJSON<{ decision: string; feedback: string }>(r);
           const dec = forceOK || !j || j.decision !== 'revise' ? 'approve' : 'revise';
           const fb = j?.feedback || (dec === 'approve' ? 'Approved.' : 'Please improve it.');
@@ -270,7 +274,7 @@ export class Sim {
         approved = true; t.status = 'done'; t.feedback = undefined;
         const xp = ({ basic: 40, standard: 60, advanced: 90 } as Record<string, number>)[t.complexity] + (t.revisions === 0 ? 10 : 0);
         a.xp += xp; a.completed.push(t.title); a.memory.push(`Completed "${t.title}" (+${xp} XP).`); a.queue.shift(); a.taskId = null;
-        this.deliverables.push({ id: nid('d'), title: t.title, author: a.name, role: a.role, content: out || '', time: this.clock(), kind: 'task', version: t.revisions + 1 });
+        this.deliverables.push({ id: nid('d'), title: t.title, author: a.name, role: a.role, content: out || '', time: this.clock(), kind: 'task', version: t.revisions + 1, simulated: t.simulated === true });
         this.bubble(a, `+${xp} XP ⭐`, 2500); this.say('task', a.name, `+${xp} XP for "${t.title}" (${a.xp}/${XP_TO_NEXT[a.level] === Infinity ? 'max' : XP_TO_NEXT[a.level]}).`);
         if (a.level < 2 && a.xp >= XP_TO_NEXT[a.level] && !a.promoReady) { a.promoReady = true; this.say('ceo', this.ceo.name, `I recommend promoting ${a.name} to ${LEVELS[a.level + 1]}.`); this.bubble(this.ceo, `Recommend promoting ${a.name}!`, 4500); }
       }
@@ -284,4 +288,4 @@ export class Sim {
     for (const e of this.employees()) { e.xp += 20; if (e.level < 2 && e.xp >= XP_TO_NEXT[e.level]) e.promoReady = true; this.bubble(e, '🎉 Thanks!', 3000); }
     this.say('system', 'Stakeholder', 'Final deliverable accepted. +20 XP to everyone.');
   }
-          }
+}
