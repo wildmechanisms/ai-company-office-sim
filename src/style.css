@@ -42,6 +42,8 @@ body { background: #fdfcfa; }
 .sim-task, .sim-file { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #e3dfd0; border-radius: 8px; padding: 6px 8px; margin-bottom: 5px; font: inherit; cursor: pointer; }
 .sim-st { font-weight: 700; } .sim-s-done { color: #1f9d63; } .sim-s-working { color: #2563a8; } .sim-s-revision { color: #c0392b; } .sim-s-review { color: #b5651d; }
 .sim-legend { font-size: 12px; color: #777; margin-top: 8px; }
+.sim-fallback { display: inline-block; background: #fdeaea; color: #b3261e; border: 1px solid #e5a0a0; border-radius: 4px; padding: 1px 5px; font-size: 10px; font-weight: 700; letter-spacing: .4px; white-space: nowrap; }
+.sim-fallback-note { background: #fdeaea; color: #b3261e; border: 1px solid #e5a0a0; border-radius: 6px; padding: 6px 8px; font-size: 12px; margin: 6px 0; }
 .app-wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .app-wrap h1 { font-size: 24px; margin: 8px 0 0; font-family: system-ui, sans-serif; }
 .app-wrap p.sub { color: #777; margin: 2px 0 8px; font-family: system-ui, sans-serif; font-size: 14px; }
