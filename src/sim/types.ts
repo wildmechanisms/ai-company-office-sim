@@ -12,8 +12,9 @@ export interface Task {
   id: string; title: string; description: string; role: string; complexity: Complexity; say: string;
   assigneeId: string | null; status: 'queued' | 'assigned' | 'working' | 'review' | 'revision' | 'done';
   revisions: number; feedback?: string; output?: string;
+  simulated?: boolean; // true when Live API Mode fell back to a simulated answer; not a live result
 }
-export interface Deliverable { id: string; title: string; author: string; role: string; content: string; time: string; kind: 'task' | 'final'; version: number }
+export interface Deliverable { id: string; title: string; author: string; role: string; content: string; time: string; kind: 'task' | 'final'; version: number; simulated?: boolean }
 export interface LogEntry { id: number; time: string; kind: 'meeting' | 'task' | 'system' | 'ceo' | 'error'; who: string; text: string }
 export interface Agent {
   id: string; name: string; role: string; level: number; xp: number; systemPrompt: string; isCEO: boolean;
