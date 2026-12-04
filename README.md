@@ -20,6 +20,7 @@ npm run build    # production build in dist/
   - Anthropic: choose Anthropic and a Claude model.
   - The key lives only in browser memory for the current tab. It is never written to disk or committed. Calls go straight from your browser to the provider. For heavier use, put a proxy in front.
   - If a call fails, the log shows the error and that step falls back to a simulated answer, so a project always finishes.
+  - Fallback output is visibly labeled **SIMULATED FALLBACK** on the task card, in the Files list and in the deliverable itself, and it does not count as a live result.
 
 ## How a project runs
 
